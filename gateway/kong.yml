@@ -1,0 +1,64 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: identity-access-service
+    url: http://identity-access-service:3001
+    routes:
+      - name: auth-route
+        paths:
+          - /api/v1/auth
+          - /api/v1/users
+          - /api/v1/audit-logs
+        strip_path: false
+
+  - name: student-records-service
+    url: http://student-records-service:3002
+    routes:
+      - name: students-route
+        paths:
+          - /api/v1/students
+        strip_path: false
+
+  - name: course-section-service
+    url: http://course-section-service:3003
+    routes:
+      - name: sections-route
+        paths:
+          - /api/v1/sections
+        strip_path: false
+
+  - name: enrollment-processing-service
+    url: http://enrollment-processing-service:3004
+    routes:
+      - name: enrollments-route
+        paths:
+          - /api/v1/enrollments
+        strip_path: false
+
+  - name: payment-status-service
+    url: http://payment-status-service:3005
+    routes:
+      - name: payments-route
+        paths:
+          - /api/v1/payments
+        strip_path: false
+
+  - name: notification-service
+    url: http://notification-service:3006
+    routes:
+      - name: notifications-route
+        paths:
+          - /api/v1/notifications
+        strip_path: false
+
+plugins:
+  - name: rate-limiting
+    config:
+      minute: 3000
+      policy: local
+  - name: correlation-id
+    config:
+      header_name: X-Trace-Id
+      generator: uuid
+      echo_downstream: true

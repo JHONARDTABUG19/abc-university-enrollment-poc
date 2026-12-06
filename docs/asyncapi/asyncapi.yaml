@@ -1,0 +1,48 @@
+asyncapi: 2.6.0
+info:
+  title: ABC University Event-Driven Messaging Specification
+  version: 1.0.0
+  description: Asynchronous event contracts over Central Message Broker (ADD Section 6.6 & Appendix 15.2).
+channels:
+  enrollment.status.changed:
+    publish:
+      summary: Published by Enrollment Processing Service
+      message:
+        payload:
+          type: object
+          properties:
+            eventId: { type: string }
+            eventType: { type: string, const: "enrollment.status.changed" }
+            occurredAt: { type: string, format: date-time }
+            traceId: { type: string }
+            payload:
+              type: object
+              properties:
+                enrollmentId: { type: string }
+                studentId: { type: string }
+                enrollmentStatus: { type: string }
+  payment.status.updated:
+    publish:
+      summary: Published by Payment Status Service
+      message:
+        payload:
+          type: object
+          properties:
+            eventId: { type: string }
+            eventType: { type: string, const: "payment.status.updated" }
+            occurredAt: { type: string, format: date-time }
+            payload:
+              type: object
+              properties:
+                paymentId: { type: string }
+                enrollmentId: { type: string }
+                paymentStatus: { type: string }
+  notification.failed:
+    publish:
+      summary: Dead-Letter Channel for failed notification deliveries
+      message:
+        payload:
+          type: object
+          properties:
+            notificationId: { type: string }
+            failureReason: { type: string }

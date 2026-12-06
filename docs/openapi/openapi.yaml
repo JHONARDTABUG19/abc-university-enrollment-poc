@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: ABC University Enrollment and Student Records Integration System API
+  version: 1.0.0
+  description: Contract-first REST API definitions for all 6 platform microservices (ADD Section 6.6 & Appendix 15.2).
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Kong API Gateway Entry Point
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    EnrollmentRequest:
+      type: object
+      required: [studentId, academicYear, semester, sections]
+      properties:
+        studentId: { type: string, example: "STU-0001" }
+        academicYear: { type: string, example: "2026-2027" }
+        semester: { type: string, example: "1" }
+        sections:
+          type: array
+          items: { type: string }
+          example: ["SEC-101"]
+    EnrollmentResponse:
+      type: object
+      properties:
+        enrollmentId: { type: string, example: "ENR-0001" }
+        enrollmentStatus: { type: string, example: "SUBMITTED" }
+        links:
+          type: object
+          properties:
+            status: { type: string, example: "/api/v1/enrollments/ENR-0001/status" }
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate user and return JWT bearer token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, example: "student1" }
+                password: { type: string, example: "password123" }
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+  /users/me:
+    get:
+      summary: Retrieve the authenticated user's own profile
+      responses:
+        '200': { description: Current user profile }
+        '401': { description: Missing or invalid bearer token }
+  /users:
+    post:
+      summary: Create a new user account (IT Administrator only)
+      description: Requires a bearer token whose role claim is `IT Administrator`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, username, password, email, role]
+              properties:
+                userId: { type: string, example: "USR-007" }
+                username: { type: string, example: "newstaff1" }
+                password: { type: string, example: "password123" }
+                email: { type: string, example: "newstaff@abc.edu.ph" }
+                role: { type: string, example: "Academic Staff" }
+                studentId: { type: string, nullable: true }
+      responses:
+        '201': { description: User account created }
+        '403': { description: Insufficient role permissions }
+  /users/{userId}/role:
+    patch:
+      summary: Update an existing user's role (IT Administrator only)
+      description: Requires a bearer token whose role claim is `IT Administrator`.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, example: "Registrar Staff" }
+      responses:
+        '200': { description: Role updated }
+        '403': { description: Insufficient role permissions }
+  /audit-logs:
+    post:
+      summary: Record an audit log entry
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                actorId: { type: string }
+                action: { type: string }
+                resource: { type: string }
+      responses:
+        '201': { description: Audit entry recorded }
+    get:
+      summary: List the most recent audit log entries (IT Administrator only)
+      description: Requires a bearer token whose role claim is `IT Administrator`. Returns up to 100 entries, most recent first.
+      responses:
+        '200': { description: Audit log entries }
+        '403': { description: Insufficient role permissions }
+  /students/{studentId}/validation:
+    post:
+      summary: Validate student eligibility and document completeness
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Validation result }
+        '422': { description: REQUIRED_DOCUMENT_MISSING }
+  /sections/availability-check:
+    post:
+      summary: Check real-time slot availability for selected sections
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sectionIds:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200': { description: Section availability results }
+  /sections:
+    get:
+      summary: List all course sections and their current slot usage
+      responses:
+        '200': { description: Section list }
+  /enrollments:
+    post:
+      summary: Submit student enrollment (Orchestrated Saga with Idempotency-Key)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnrollmentRequest' }
+      responses:
+        '201':
+          description: Enrollment submitted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentResponse' }
+        '409': { description: DUPLICATE_ENROLLMENT or SECTION_FULL }
+        '422': { description: REQUIRED_DOCUMENT_MISSING or OUTSIDE_ENROLLMENT_PERIOD }
+  /enrollments/{enrollmentId}/status:
+    get:
+      summary: Retrieve current enrollment status
+      parameters:
+        - name: enrollmentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Enrollment record and status }
+  /payments:
+    get:
+      summary: Retrieve payment status by enrollmentId or status filter
+      parameters:
+        - name: enrollmentId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Payment record(s) }
+  /payments/poll:
+    post:
+      summary: Trigger an immediate poll of the external payment provider
+      description: Also runs automatically on a 30-second background ticker inside the Payment Status Service.
+      responses:
+        '200': { description: Number of records polled and reconciled }
+  /payments/export:
+    get:
+      summary: Export all payment records as a CSV reconciliation file
+      responses:
+        '200':
+          description: CSV file download
+          content:
+            text/csv:
+              schema: { type: string }
+  /payments/{paymentId}:
+    patch:
+      summary: Record Accounting's reconciliation review decision for a payment
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paymentStatus: { type: string, example: "VERIFIED" }
+                remarks: { type: string }
+      responses:
+        '200': { description: Payment status updated }
+  /notifications:
+    get:
+      summary: List dispatched and failed notification records
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, example: "FAILED" }
+          description: Filter by delivery status (e.g. SENT, FAILED)
+      responses:
+        '200': { description: Notification records }
